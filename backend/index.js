@@ -28,7 +28,8 @@ const app = express();
 app.use(cors({
   origin: [
     "https://hideya-app.vercel.app",
-    "http://localhost:4200"
+    "http://localhost:4200",
+    "https://competition.liadistribution.com"
   ],
   credentials: true,
   methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
@@ -67,8 +68,6 @@ app.get("/", (req, res) => {
 app.get("/test-db", (req, res) => {
   res.send("MongoDB Atlas is working");
 });
-
-
 
 // ❌ Do NOT use app.listen() in Vercel serverless
 module.exports = app; // ✅ No need to wrap with cors
