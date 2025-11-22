@@ -13,7 +13,7 @@ const questionSchema = new mongoose.Schema({
   memorization: {
     tanbih: { type: Number, default: 0 }, // 0.5 deduction
     fath: { type: Number, default: 0 },   // 1.5 deduction
-    taradud: { type: Number, default: 0 } // 3.0 deduction
+    taradud: { type: Number, default: 0 } // 0.25 deduction ← FIXED!
   },
   tajweed: {
     ghunna: { type: Number, default: 0 },
@@ -46,7 +46,7 @@ const DEDUCTIONS = {
   memorization: {
     tanbih: 0.5,
     fath: 1.5,
-    taradud: 3.0
+    taradud: 0.25  // ← FIXED! Changed from 3.0 to 0.25
   },
   tajweedUnit: 0.25 // per mistake for tajweed counters
 };

@@ -29,9 +29,17 @@ const entrySchema = new mongoose.Schema({
 const finalResultSchema = new mongoose.Schema({
   competitionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Competition', required: true },
   categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
+  subCategory: { type: String, required: true },
   generatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   entries: { type: [entrySchema], default: [] },
   note: { type: String }
 }, { timestamps: true });
+
+finalResultSchema.index(
+  { competitionId: 1, categoryId: 1, subCategory: 1 },
+  { unique: true }
+);
+
+
 
 module.exports = mongoose.model('FinalResult', finalResultSchema);
