@@ -68,9 +68,7 @@ app.get("/test-db", (req, res) => {
   res.send("MongoDB Atlas is working");
 });
 
-app.listen(5000, () => {
-  console.log(`Server running on http://localhost:5000`);
-});
+
 
 // ❌ Do NOT use app.listen() in Vercel serverless
 module.exports = app; // ✅ No need to wrap with cors
