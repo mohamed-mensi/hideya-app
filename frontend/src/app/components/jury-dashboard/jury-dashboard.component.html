@@ -53,60 +53,85 @@
   </div>
 
   <!-- Results Button -->
-  <div *ngIf="selectedAssignment" style="text-align: left; margin-bottom: 20px">
-    <div
+ <div *ngIf="selectedAssignment" style="text-align: left; margin-bottom: 20px">
+  <div
+    style="
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      justify-content: flex-end;
+      width: 100%;
+    "
+  >
+    <button
       style="
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        justify-content: flex-end;
-        width: 100%;
+        background: #1b5e20;
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.3s ease, opacity 0.2s ease;
+      "
+      (click)="checkAndShowResults()"
+      [disabled]="!canShowResults || !selectedAssignment?.categoryId"
+      [style.opacity]="
+        !canShowResults || !selectedAssignment?.categoryId ? '0.6' : '1'
+      "
+      [style.cursor]="
+        !canShowResults || !selectedAssignment?.categoryId
+          ? 'not-allowed'
+          : 'pointer'
+      "
+      (mouseenter)="onTaskCardHover($event, true)"
+      (mouseleave)="onTaskCardHover($event, false)"
+      [title]="!canShowResults ? resultsMessage : 'عرض النتائج النهائية'"
+    >
+      عرض النتائج النهائية
+    </button>
+
+    <span
+      *ngIf="!selectedAssignment?.categoryId"
+      style="color: #d32f2f; font-size: 14px"
+    >
+      اختر فئة أولاً
+    </span>
+    
+    <!-- Show president badge if user is president -->
+    <span
+      *ngIf="isPresidentForCurrentAssignment"
+      style="
+        background: #ffd700;
+        color: #333;
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
       "
     >
-      <button
-        style="
-          background: #1b5e20;
-          color: white;
-          border: none;
-          padding: 12px 24px;
-          border-radius: 8px;
-          font-size: 16px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: background 0.3s ease, opacity 0.2s ease;
-        "
-        (click)="checkAndShowResults()"
-        [disabled]="!canShowResults || !selectedAssignment?.categoryId"
-        [style.opacity]="
-          !canShowResults || !selectedAssignment?.categoryId ? '0.6' : '1'
-        "
-        [style.cursor]="
-          !canShowResults || !selectedAssignment?.categoryId
-            ? 'not-allowed'
-            : 'pointer'
-        "
-        (mouseenter)="onTaskCardHover($event, true)"
-        (mouseleave)="onTaskCardHover($event, false)"
-        title="الرجاء اختيار فئة/مهمة قبل عرض النتائج النهائية"
-      >
-        عرض النتائج النهائية
-      </button>
-
-      <span
-        *ngIf="!selectedAssignment?.categoryId"
-        style="color: #d32f2f; font-size: 14px"
-      >
-        اختر فئة أولاً
-      </span>
-    </div>
-
-    <div
-      *ngIf="resultsMessage"
-      style="color: #d32f2f; margin-top: 8px; font-size: 14px"
-    >
-      {{ resultsMessage }}
-    </div>
+      🏅 رئيس اللجنة
+    </span>
   </div>
+
+  <!-- Results message with color coding -->
+  <div
+    *ngIf="resultsMessage"
+    [style.color]="canShowResults ? '#2e7d32' : '#d32f2f'"
+    [style.background]="canShowResults ? '#e8f5e9' : '#ffebee'"
+    style="
+      margin-top: 8px;
+      font-size: 14px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid;
+    "
+    [style.border-color]="canShowResults ? '#a5d6a7' : '#ef9a9a'"
+  >
+    {{ resultsMessage }}
+  </div>
+</div>
 
   <!-- Tasks Section (Hidden when assignment is selected) -->
   <div *ngIf="!selectedAssignment" style="margin-bottom: 32px">
@@ -199,7 +224,7 @@
                 "-"
             }}
             — {{ assignment.competitionCategoryId?.ageGroupId?.name }}
-            {{ assignment.subCategory }}
+            {{ getSubCategoryDisplayName(assignment.subCategory) }}
             <span *ngIf="assignment.competitionCategoryId?.gender">
               —
               {{
@@ -1189,4 +1214,4 @@
       </div>
     </div>
   </div>
-</div>
+</div>  

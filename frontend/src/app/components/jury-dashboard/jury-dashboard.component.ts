@@ -17,6 +17,7 @@ import { Router } from '@angular/router';
 import { CompetitionCategoryService } from '../../services/competetion-category.service';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+import { AgeGroupService } from '../../services/age-group.service';
 
 @Component({
   selector: 'app-jury-dashboard',
@@ -40,6 +41,7 @@ export class JuryDashboardComponent implements OnInit {
   loadingMark = false;
   defaultQuestionCount = 3;
   participations = [];
+  allAgeGroups: any[] = [];
 
   canShowResults: boolean = false;
   resultsMessage: string = '';
@@ -57,7 +59,8 @@ export class JuryDashboardComponent implements OnInit {
     private notify: NotificationService,
     private resultsService: ResultsService,
     private router: Router,
-    private ccService: CompetitionCategoryService
+    private ccService: CompetitionCategoryService,
+    private ageGroupService: AgeGroupService
   ) {}
 
   ngOnInit() {
@@ -67,6 +70,7 @@ export class JuryDashboardComponent implements OnInit {
       this.currentUser = user;
       this.loadAssignments(user.id);
       this.checkUserRole();
+      this.loadAgeGroups();
     }
     this.initMarkForm();
   }
@@ -84,64 +88,75 @@ export class JuryDashboardComponent implements OnInit {
   }
 
   // Check if results can be shown
-  checkAndShowResults() {
-    if (!this.selectedAssignment) {
-      this.resultsMessage = 'يرجى اختيار مهمة أولاً';
-      return;
-    }
-
-    const compId =
-      this.selectedAssignment.competitionId?._id ||
-      this.selectedAssignment.competitionId;
-
-    // Derive categoryId from competitionCategoryId when assignments target subcategories
-    const cc = this.selectedAssignment;
-    const catId =
-      cc?.categoryId?._id ||
-      cc?.categoryId ||
-      this.selectedAssignment.categoryId?._id ||
-      this.selectedAssignment.categoryId;
-
-    const requestedBy = this.currentUser?.id || this.currentUser?._id;
-
-    const subCatId = this.selectedAssignment.subCategory?._id || this.selectedAssignment.subCategory;
-
-    console.log('Checking results for:', { compId, catId, requestedBy });
-    console.log('fianl results for : ', {compId, catId, subCatId})
-    this.resultsService.check(compId, catId, requestedBy).subscribe({
-      next: (response: any) => {
-        if (response.allowed) {
-          this.resultsService
-            .saveFinalResults({
-              competitionId: compId,
-              categoryId: catId,
-              subCategory: subCatId,
-              requestedBy,
-            })
-            .subscribe(
-              (saved: any) => {
-                if (saved && saved._id) {
-                  this.router.navigate(['/results', saved._id]);
-                } else {
-                  this.resultsMessage = 'فشل حفظ النتائج النهائية';
-                }
-              },
-              (err) => {
-                console.error('Error saving final results:', err);
-              }
-            );
-        } else {
-          this.resultsMessage =
-            this.translateReason(response.reason) ||
-            'لا يمكن عرض النتائج حالياً';
-        }
-      },
-      error: (error) => {
-        this.resultsMessage = 'حدث خطأ في التحقق من النتائج';
-        console.error('Error checking results:', error);
-      },
-    });
+ checkAndShowResults() {
+  if (!this.selectedAssignment) {
+    this.resultsMessage = 'يرجى اختيار مهمة أولاً';
+    this.notify.error('يرجى اختيار مهمة أولاً');
+    return;
   }
+
+  const compId =
+    this.selectedAssignment.competitionId?._id ||
+    this.selectedAssignment.competitionId;
+
+  const cc = this.selectedAssignment;
+  const catId =
+    cc?.categoryId?._id ||
+    cc?.categoryId ||
+    this.selectedAssignment.categoryId?._id ||
+    this.selectedAssignment.categoryId;
+
+  const requestedBy = this.currentUser?.id || this.currentUser?._id;
+  const subCatId = this.selectedAssignment.subCategory?._id || this.selectedAssignment.subCategory;
+
+  const isPresident = this.isPresidentForCurrentAssignment;
+
+  console.log('Checking results for:', { compId, catId, requestedBy, isPresident });
+
+  // CRITICAL: Check permission BEFORE attempting to save
+  this.resultsService.check(compId, catId, requestedBy).subscribe({
+    next: (response: any) => {
+      console.log('Permission check response:', response);
+      
+      // Enforce the rule: only president can override
+      if (!response.allowed && !isPresident) {
+        this.resultsMessage = this.translateReason(response.reason) || 'لا يمكن عرض النتائج حالياً - لم يتم وضع علامات لجميع الحكام';
+        this.notify.error('لا يمكن عرض النتائج حالياً - لم يتم وضع علامات لجميع الحكام');
+        return;
+      }
+
+      // If we reach here, either all marks submitted OR user is president
+      console.log('Permission granted, saving final results...');
+      
+      this.resultsService
+        .saveFinalResults({
+          competitionId: compId,
+          categoryId: catId,
+          subCategory: subCatId,
+          requestedBy,
+        })
+        .subscribe(
+          (saved: any) => {
+            if (saved && saved._id) {
+              this.router.navigate(['/results', saved._id]);
+            } else {
+              this.resultsMessage = 'فشل حفظ النتائج النهائية';
+              this.notify.error('فشل حفظ النتائج النهائية');
+            }
+          },
+          (err) => {
+            console.error('Error saving final results:', err);
+            this.notify.error('حدث خطأ أثناء حفظ النتائج');
+          }
+        );
+    },
+    error: (error) => {
+      this.resultsMessage = 'حدث خطأ في التحقق من النتائج';
+      this.notify.error('حدث خطأ في التحقق من النتائج');
+      console.error('Error checking results:', error);
+    },
+  });
+}
 
   loadAssignments(userId: string) {
     this.juryService.getByUser(userId).subscribe((a) => {
@@ -281,31 +296,59 @@ export class JuryDashboardComponent implements OnInit {
   }
 
   updateResultsAvailability() {
-    if (!this.selectedAssignment) return;
-
-    const compId =
-      this.selectedAssignment.competitionId?._id ||
-      this.selectedAssignment.competitionId;
-
-    const cc = this.selectedAssignment.competitionCategoryId;
-    const catId =
-      cc?.categoryId?._id ||
-      cc?.categoryId ||
-      this.selectedAssignment.categoryId?._id ||
-      this.selectedAssignment.categoryId;
-
-    const requestedBy = this.currentUser?.id || this.currentUser?._id;
-    this.resultsService.check(compId, catId, requestedBy).subscribe({
-      next: (response: any) => {
-        this.canShowResults = !!response.allowed;
-        this.resultsMessage = this.translateReason(response.reason) || '';
-      },
-      error: (error) => {
-        console.error('Error updating results availability:', error);
-        this.resultsMessage = 'حدث خطأ في التحقق من النتائج';
-      },
-    });
+  if (!this.selectedAssignment) {
+    this.canShowResults = false;
+    this.resultsMessage = '';
+    return;
   }
+
+  const compId =
+    this.selectedAssignment.competitionId?._id ||
+    this.selectedAssignment.competitionId;
+
+  const cc = this.selectedAssignment.competitionCategoryId;
+  const catId =
+    cc?.categoryId?._id ||
+    cc?.categoryId ||
+    this.selectedAssignment.categoryId?._id ||
+    this.selectedAssignment.categoryId;
+
+  const requestedBy = this.currentUser?.id || this.currentUser?._id;
+  
+  this.resultsService.check(compId, catId, requestedBy).subscribe({
+    next: (response: any) => {
+      console.log('Results check response:', response);
+      
+      // Only allow if:
+      // 1. All marks submitted, OR
+      // 2. User is president (override)
+      const isPresident = this.isPresidentForCurrentAssignment;
+      
+      if (response.allowed) {
+        this.canShowResults = true;
+        this.resultsMessage = this.translateReason(response.reason) || '';
+      } else {
+        // Not allowed - check if it's because marks aren't complete
+        if (isPresident) {
+          // President can override
+          this.canShowResults = true;
+          this.resultsMessage = 'يمكنك عرض النتائج كرئيس اللجنة (تجاوز)';
+        } else {
+          // Regular jury member cannot see results yet
+          this.canShowResults = false;
+          this.resultsMessage = this.translateReason(response.reason) || 'لا يمكن عرض النتائج حالياً';
+        }
+      }
+      
+      console.log('Can show results:', this.canShowResults, 'Is president:', isPresident);
+    },
+    error: (error) => {
+      console.error('Error updating results availability:', error);
+      this.canShowResults = false;
+      this.resultsMessage = 'حدث خطأ في التحقق من النتائج';
+    },
+  });
+}
 
   loadMarksForParticipants() {
     const juryId = this.currentUser.id || this.currentUser._id;
@@ -821,4 +864,44 @@ export class JuryDashboardComponent implements OnInit {
     const element = event.currentTarget;
     element.style.background = isHovering ? '#555' : '#666';
   }
+
+
+  get isPresidentForCurrentAssignment(): boolean {
+  if (!this.selectedAssignment || !this.currentUser) return false;
+  
+  const members = this.selectedAssignment.juryMembers || [];
+  return members.some((member: any) => {
+    const uid = member.userId?._id || member.userId;
+    const currentUid = this.currentUser.id || this.currentUser._id;
+    return String(uid) === String(currentUid) && member.role === 'president';
+  });
+}
+
+loadAgeGroups() {
+    this.ageGroupService.getAgeGroups().subscribe({
+      next: (ageGroups) => {
+        this.allAgeGroups = ageGroups || [];
+      },
+      error: (error) => {
+        console.error('Error loading age groups:', error);
+        this.notify.error('حدث خطأ في تحميل الفئات العمرية');
+      }
+    });
+  }
+
+ getSubCategoryDisplayName(subCat: string): string {
+    if (subCat === 'male') return 'ذكور';
+    if (subCat === 'female') return 'إناث';
+    if (subCat.startsWith('children_')) {
+      const ageGroupId = subCat.replace('children_', '');
+      const ageGroup = this.allAgeGroups.find(a => a._id === ageGroupId);
+      return ageGroup ? `أطفال ${ageGroup.name}` : 'أطفال';
+    }
+    
+    return subCat;
+  }
+
+
+
+
 }

@@ -36,7 +36,7 @@ import { NotificationService } from '../../services/notification.service';
                 <td style="padding:8px; border:1px solid #ddd; font-weight:bold">{{ e.avg?.total | number:'1.2-2' }}</td>
                 <td style="padding:8px; border:1px solid #ddd">
                   <div *ngFor="let m of e.marks" style="margin-bottom:6px; padding:6px; background:#fafafa; border-radius:4px">
-                    <div>قاضي: {{ m.juryId }}</div>
+                    <div>المقيم {{ m.juryId?.firstName }} {{ m.juryId?.lastName }}</div>
                     <div>حفظ: {{ m.memorizationTotal }} — تجويد: {{ m.tajweedTotal }} — أداء: {{ m.performanceScore }} — المجموع: {{ m.total }}</div>
                     <div>مؤكدة: {{ m.confirmed ? 'نعم' : 'لا' }}</div>
                   </div>
