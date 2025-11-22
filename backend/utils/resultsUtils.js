@@ -5,9 +5,17 @@ const mongoose = require('mongoose');
 
 /**
  * Gather participations for a competition + category with competitor snapshot
+ * If subCategory is provided, filter by it; otherwise get all for the category
  */
 async function gatherParticipations(competitionId, categoryId, subCategory) {
-  return Participation.find({ competitionId, categoryId, subCategory }).populate('competitorId');
+  const query = { competitionId, categoryId };
+  
+  // Only add subCategory to query if it's provided and valid
+  if (subCategory) {
+    query.subCategory = subCategory;
+  }
+  
+  return Participation.find(query).populate('competitorId');
 }
 
 /**
@@ -69,33 +77,87 @@ async function computeEntries(participations) {
  * Returns { allowed: boolean, reason: string }
  */
 async function canShowResults(competitionId, categoryId, requesterId) {
+  // Validate IDs
   if (!mongoose.Types.ObjectId.isValid(competitionId) || !mongoose.Types.ObjectId.isValid(categoryId)) {
+    console.log('❌ Invalid IDs');
     return { allowed: false, reason: 'Invalid competitionId or categoryId' };
   }
 
-  const participations = await gatherParticipations(competitionId, categoryId);
+  // Get jury assignment
   const ja = await JuryAssignment.findOne({ competitionId, categoryId });
-  if (!ja) return { allowed: false, reason: 'No jury assignment found for this category' };
+  if (!ja) {
+    console.log('❌ No jury assignment found');
+    return { allowed: false, reason: 'No jury assignment found for this category' };
+  }
 
   const juryCount = (ja.juryMembers || []).length;
-  // if no jury members, cannot show
-  if (juryCount === 0) return { allowed: false, reason: 'No jury members assigned' };
+  
+  // If no jury members assigned, cannot show results
+  if (juryCount === 0) {
+    console.log('❌ No jury members assigned');
+    return { allowed: false, reason: 'No jury members assigned' };
+  }
 
-  // ensure each participation has marks from all jury members
+  // Get participations WITHOUT subCategory filter (check entire category)
+  // This ensures we check ALL participations in the category
+  const participations = await Participation.find({ competitionId, categoryId }).populate('competitorId');
+  
+  console.log(`📊 Found ${participations.length} participations for category ${categoryId}`);
+  
+  // CRITICAL: If there are no participations, cannot show results
+  if (participations.length === 0) {
+    console.log('❌ No participations found');
+    return { allowed: false, reason: 'No participations found for this category' };
+  }
+
+  // Check if requester is president (for override capability)
+  const presidentEntry = (ja.juryMembers || []).find(m => m.role === 'president');
+  const presidentId = presidentEntry ? String(presidentEntry.userId) : null;
+  const isPresident = requesterId && presidentId && String(requesterId) === presidentId;
+
+  console.log(`👤 Requester ${requesterId} is president: ${isPresident}`);
+  console.log(`👥 Need marks from ${juryCount} jury members for each participation`);
+
+  // Check each participation has marks from all jury members
+  let allMarksSubmitted = true;
+  let missingMarksDetails = [];
+
   for (const p of participations) {
     const marks = await Mark.find({ participationId: p._id });
+    const competitorName = `${p.competitorId?.firstName || ''} ${p.competitorId?.lastName || ''}`.trim() || 'Unknown';
+    
+    console.log(`  📝 Participation ${p._id.toString().slice(-6)} (${competitorName}): ${marks.length}/${juryCount} marks`);
+    
     if (marks.length < juryCount) {
-      // if requester is president allow override
-      const presidentEntry = (ja.juryMembers || []).find(m => m.role === 'president');
-      const presidentId = presidentEntry ? String(presidentEntry.userId) : null;
-      if (requesterId && presidentId && String(requesterId) === presidentId) {
-        return { allowed: true, reason: 'Allowed by president override' };
-      }
-      return { allowed: false, reason: 'Not all marks submitted' };
+      allMarksSubmitted = false;
+      missingMarksDetails.push(`${competitorName} (${marks.length}/${juryCount})`);
     }
   }
 
-  return { allowed: true, reason: 'All jury members submitted marks' };
+  // If all marks submitted, everyone can see results
+  if (allMarksSubmitted) {
+    console.log('✅ All marks submitted by all jury members');
+    return { allowed: true, reason: 'All jury members submitted marks' };
+  }
+
+  // Not all marks submitted
+  console.log(`⚠️ Missing marks for: ${missingMarksDetails.join(', ')}`);
+
+  // Only president can override
+  if (isPresident) {
+    console.log('✅ President override - allowing despite missing marks');
+    return { 
+      allowed: true, 
+      reason: 'Allowed by president override' 
+    };
+  }
+
+  // Regular jury member cannot see results yet
+  console.log('❌ Not all marks submitted and requester is not president');
+  return { 
+    allowed: false, 
+    reason: `Not all marks submitted. Missing marks for: ${missingMarksDetails.slice(0, 3).join(', ')}${missingMarksDetails.length > 3 ? '...' : ''}` 
+  };
 }
 
 module.exports = {

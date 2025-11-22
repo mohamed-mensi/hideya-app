@@ -78,9 +78,16 @@ exports.saveFinalResults = async (req, res) => {
 exports.getById = async (req, res) => {
   try {
     const id = req.params.id;
-    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ message: 'Invalid id' });
+    if (!mongoose.Types.ObjectId.isValid(id))
+      return res.status(400).json({ message: 'Invalid id' });
 
-    const doc = await FinalResult.findById(id).populate('generatedBy', 'firstName lastName');
+    const doc = await FinalResult.findById(id)
+      .populate('generatedBy', 'firstName lastName')
+      .populate({
+        path: 'entries.marks.juryId',
+        select: 'firstName lastName email'
+      });
+
     if (!doc) return res.status(404).json({ message: 'Result not found' });
 
     return res.json(doc);
